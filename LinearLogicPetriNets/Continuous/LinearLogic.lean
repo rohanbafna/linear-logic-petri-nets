@@ -68,34 +68,4 @@ inductive entails {AP : Type _} : List (Formula AP) → Formula AP → Type _ wh
 | implies_entails {Γ Δ A B C} : Γ ⊢ A → B :: Δ ⊢ C → A ⊸ B :: Γ ++ Δ ⊢ C
 infix:50 (priority := high) " ⊢ " => entails
 
--- /- Compatibility of scale and tensor -/
--- open entails in
--- noncomputable example (r s : ℝ≥0) (A : Formula AP) : {r • A ⊗ s • A} ⊢ (r + s : ℝ≥0) • A := by
---   rw [← add_zero {_}]
---   apply tensor_entails
---   rw [add_zero]
---   apply scale_entails (Γ := {r • A})
---   rw [add_comm]
---   apply scale_entails (Γ := s • {A})
---   simp only [singleton, Finsupp.smul_single, smul_eq_mul, mul_one, add_comm, ← Finsupp.single_add]
---   rw [← Finsupp.smul_single_one]
---   by_cases h : r + s = 0
---   · simp only [add_eq_zero] at h
---     rcases h
---     subst_vars
---     simp only [add_zero, zero_smul]
---     apply entails_scale_zero
---     apply entails_one
---   · apply entails_scale
---     · exact h
---     · rw [inv_smul_smul₀ h]
---       apply entails.id
-
--- open entails in
--- noncomputable example (A : Formula AP) : {(2 : ℝ≥0) • A} ⊢ A ⊗ A := by
---   rw [← zero_add {2 • A}]
---   apply scale_entails
---   simp only [singleton, Finsupp.smul_single, smul_eq_mul, two_mul, Finsupp.single_add, zero_add]
---   apply entails_tensor <;> constructor
-
--- end LinearLogicCont
+end LinearLogicCont
