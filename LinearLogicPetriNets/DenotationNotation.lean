@@ -10,6 +10,6 @@ class Denotation (α β γ : Type*) where
 notation "⟦ " a "; " m " ⟧" => Denotation.denotation m a
 
 @[notation_class]
-class Models α β γ where
+class Models (α β γ : Type*) where
   models : α → β → γ → Prop
 notation Γ " ⊨ " a "; " m => Models.models m Γ a

@@ -2,6 +2,7 @@ import Mathlib.Basic.NNReal.Defs
 import Mathlib.Data.Finsupp.Defs
 import Mathlib.Data.Finsupp.SMulWithZero
 import Mathlib.Algebra.Group.Finsupp
+import Mathlib.Algebra.Order.Positive.Field
 
 import LinearLogicPetriNets.Continuous.QuantaleDenotation
 
@@ -11,13 +12,34 @@ Continuous Petri nets induce continuous quantales.
 
 open NNReal
 
+namespace PosReal
+@[coe] def coe (r : PosReal) : ℝ≥0 := ⟨r, by grind⟩
+instance : Coe PosReal ℝ≥0 where
+  coe := coe
+@[simp, grind =] lemma coe_one : coe 1 = 1 := rfl
+@[simp, grind =] lemma coe_mul {r s} : coe (r * s) = coe r * coe s := rfl
+end PosReal
+
 abbrev RealMultiset (α : Type _) := α →₀ ℝ≥0
+
+noncomputable instance {α} : SMul PosReal (RealMultiset α) where
+  smul r x := (r : ℝ≥0) • x
+
+lemma smul_posReal_eq_smul_nnReal {α} (r : PosReal) (x : RealMultiset α) : r • x = (r : ℝ≥0) • x :=
+  rfl
+
+attribute [local simp] smul_posReal_eq_smul_nnReal in
+noncomputable instance {α} : DistribMulAction PosReal (RealMultiset α) where
+  mul_smul := by simp [← SemigroupAction.mul_smul]
+  one_smul := by simp
+  smul_zero := by simp
+  smul_add := by simp
 
 structure ContPetriNet (P : Type _) (T : Type _) where
   pre : T → RealMultiset P
   post : T → RealMultiset P
 
-variable {P T} (N : ContPetriNet P T)
+variable {P T : Type*} (N : ContPetriNet P T)
 
 namespace ContPetriNet
 
@@ -26,9 +48,6 @@ def Fires (M M' : RealMultiset P) (t : T) (r : ℝ≥0) :=
 def ReachableInOne M M' := ∃ t r, N.Fires M M' t r
 abbrev Reachable := Relation.ReflTransGen N.ReachableInOne
 @[simp] lemma reachable_refl M : N.Reachable M M := Relation.ReflTransGen.refl
-
-abbrev downSet M := {M' | N.Reachable M' M}
-abbrev downSetOfSet H := ⋃₀ (N.downSet '' H)
 
 lemma fires_add {M M' t r} M'' :
     N.Fires M M' t r → N.Fires (M + M'') (M' + M'') t r := by
@@ -57,10 +76,19 @@ lemma reachableInOne_smul {M M'} (s : ℝ≥0) :
 lemma reachable_smul {M M'} (s : ℝ≥0) : N.Reachable M M' → N.Reachable (s • M) (s • M') := by
   intro h
   induction h <;> grind [reachableInOne_smul]
+@[grind ·]
+lemma reachable_smul' {M M'} (s : PosReal) : N.Reachable M M' → N.Reachable (s • M) (s • M') := by
+  apply reachable_smul
+@[grind ·]
+lemma reachable_smul_inv {M M'} (s : PosReal) :
+    N.Reachable M (s • M') → N.Reachable (s⁻¹ • M) M' := by
+  intro h
+  apply N.reachable_smul' s⁻¹ at h
+  rwa [inv_smul_smul] at h
 
 abbrev DownwardsClosed (H : Set (RealMultiset P)) := ∀ M M', M ∈ H → N.Reachable M' M → M' ∈ H
 def DownwardsClosedMarking := {H // N.DownwardsClosed H}
-def DownwardsClosedMarking.downwards_closure (H : Set (RealMultiset P)) :
+def DownwardsClosedMarking.downwardsClosure (H : Set (RealMultiset P)) :
     N.DownwardsClosedMarking :=
   ⟨{M' | ∃ M ∈ H, N.Reachable M' M}, by
     unfold DownwardsClosed
@@ -69,18 +97,19 @@ def DownwardsClosedMarking.downwards_closure (H : Set (RealMultiset P)) :
     constructor
     · assumption
     · trans <;> assumption⟩
+abbrev downSet := DownwardsClosedMarking.downwardsClosure N ∘ Singleton.singleton
 
 namespace DownwardsClosedMarking
 
-variable {N : ContPetriNet P T} (s t : ℝ≥0) (p q r : N.DownwardsClosedMarking)
+variable {N : ContPetriNet P T} (p q r : N.DownwardsClosedMarking)
 
 def val := Subtype.val p
 @[simp]
 lemma mem_downwards_closure M H :
-    M ∈ (downwards_closure N H).val ↔ ∃ M' ∈ H, N.Reachable M M' := by
-  simp [downwards_closure, val]
+    M ∈ (DownwardsClosedMarking.downwardsClosure N H).val ↔ ∃ M' ∈ H, N.Reachable M M' := by
+  simp [DownwardsClosedMarking.downwardsClosure, val]
 @[ext] theorem ext (p q : N.DownwardsClosedMarking) (h : p.val = q.val) : p = q := Subtype.ext h
-@[simp] lemma eq_downwards_closure : downwards_closure N p.val = p := by
+@[simp] lemma eq_downwards_closure : DownwardsClosedMarking.downwardsClosure N p.val = p := by
   ext M
   constructor
   · simp only [mem_downwards_closure, forall_exists_index, and_imp]
@@ -90,34 +119,12 @@ lemma mem_downwards_closure M H :
     intro
     use M
 
-def zero := downwards_closure N {0}
-def add := downwards_closure N {Mp + Mq | (Mp ∈ p.val) (Mq ∈ q.val)}
+def zero := downwardsClosure N {0}
+def add := downwardsClosure N {Mp + Mq | (Mp ∈ p.val) (Mq ∈ q.val)}
 @[simps]
 instance : AddZero N.DownwardsClosedMarking where
   zero := zero
   add := add
-theorem add_assoc : (p + q) + r = p + (q + r) := by
-  ext M'
-  simp only [add_def, add, mem_downwards_closure, Set.mem_ofPred_eq,
-    exists_exists_and_exists_and_eq_and]
-  constructor
-  · intro ⟨M'', ⟨Mp, ⟨hMp, Mq, hMq, reach_pq⟩⟩, Mr, hMr, reach_r⟩
-    use Mp, hMp, Mq + Mr
-    constructor
-    · use Mq, hMq, Mr, hMr
-    · rw [← _root_.add_assoc]
-      trans
-      · assumption
-      · grind [reachable_add_right]
-  · intro ⟨Mp, hMp, M'', ⟨⟨Mq, hMq, Mr, hMr, reach_qr⟩, reach_p⟩⟩
-    use Mp + Mq
-    constructor
-    · use Mp, hMp, Mq, hMq
-    · use Mr, hMr
-      trans
-      · apply reach_p
-      · rw [_root_.add_assoc]
-        grind [reachable_add_left]
 theorem add_comm : p + q = q + p := by simp [add]; grind
 theorem zero_add : 0 + p = p := by
   ext M
@@ -141,14 +148,35 @@ theorem zero_add : 0 + p = p := by
       simp [Relation.ReflTransGen.refl]
 theorem add_zero : p + 0 = p := by rw [add_comm, zero_add]
 instance : AddCommMonoid N.DownwardsClosedMarking where
-  add_assoc := add_assoc
+  add_assoc p q r := by
+    ext M'
+    simp only [add_def, add, mem_downwards_closure, Set.mem_ofPred_eq,
+      exists_exists_and_exists_and_eq_and]
+    constructor
+    · intro ⟨M'', ⟨Mp, ⟨hMp, Mq, hMq, reach_pq⟩⟩, Mr, hMr, reach_r⟩
+      use Mp, hMp, Mq + Mr
+      constructor
+      · use Mq, hMq, Mr, hMr
+      · rw [← add_assoc]
+        trans
+        · assumption
+        · grind
+    · intro ⟨Mp, hMp, M'', ⟨⟨Mq, hMq, Mr, hMr, reach_qr⟩, reach_p⟩⟩
+      use Mp + Mq
+      constructor
+      · use Mp, hMp, Mq, hMq
+      · use Mr, hMr
+        trans
+        · apply reach_p
+        · rw [add_assoc]
+          grind
   zero_add := zero_add
   add_zero := add_zero
   add_comm := add_comm
   nsmul := nsmulRec
 
 variable (p q r : N.DownwardsClosedMarking)
-def le := p.1 ⊆ q.1
+def le := p.val ⊆ q.val
 instance : LE N.DownwardsClosedMarking where
   le := le
 theorem le_refl : le p p := by apply Set.Subset.refl
@@ -195,7 +223,7 @@ instance : CompleteLattice N.DownwardsClosedMarking where
       apply Set.mem_image_of_mem
       assumption
     · intro p hp
-      simp only [le, Set.sUnion_subset_iff]
+      simp only [le, val, Set.sUnion_subset_iff]
       intro q hq
       rw [Set.mem_image val S] at hq
       rcases hq with ⟨q', hq', hq⟩
@@ -221,7 +249,7 @@ instance : CompleteLattice N.DownwardsClosedMarking where
       apply Set.mem_image_of_mem
       assumption
     · intro p hp
-      simp only [le, Set.subset_sInter_iff]
+      simp only [le, val, Set.subset_sInter_iff]
       intro q hq
       rw [Set.mem_image val S] at hq
       rcases hq with ⟨q', hq', hq⟩
@@ -229,9 +257,9 @@ instance : CompleteLattice N.DownwardsClosedMarking where
       apply hp
       assumption
   top := ⟨Set.univ, by grind⟩
-  le_top := by grind [le]
+  le_top := by grind [le, val]
   bot := ⟨∅, by grind⟩
-  bot_le := by grind [le]
+  bot_le := by grind [le, val]
 @[simp]
 lemma mem_sSup x (s : Set N.DownwardsClosedMarking) : x ∈ (sSup s).val ↔ ∃ H ∈ s, x ∈ H.val := by
   simp [val, sSup]
@@ -252,30 +280,12 @@ instance : IsAddQuantale N.DownwardsClosedMarking where
   add_sSup_distrib := add_sSup_distrib
   sSup_add_distrib := sSup_add_distrib
 
-theorem downwards_closed_smul_of_ne_zero (h : s ≠ 0) : N.DownwardsClosed {s • Mp | Mp ∈ p.val} := by
-  simp only [DownwardsClosed, Set.mem_ofPred_eq, forall_exists_index, and_imp]
-  intro M M' Mp Mp_mem_p s_smul_Mp_eq_M M'_reach_M
-  subst M
-  use s⁻¹ • M'
-  constructor
-  · apply p.prop
-    · assumption
-    · apply N.reachable_smul s⁻¹ at M'_reach_M
-      simp_all
-  · simp [*]
-def smul := downwards_closure N {s • Mp | Mp ∈ p.val}
+def smul (s : PosReal) (p : N.DownwardsClosedMarking) := downwardsClosure N {s • Mp | Mp ∈ p.val}
 @[simps]
-instance : SMul ℝ≥0 N.DownwardsClosedMarking where
+instance : SMul PosReal N.DownwardsClosedMarking where
   smul := smul
--- The downwards_closure in the above statement is really only there for the case s = 0.
-def smul_of_ne_zero (h : s ≠ 0) : N.DownwardsClosedMarking :=
-  ⟨{s • Mp | Mp ∈ p.val}, downwards_closed_smul_of_ne_zero s p h⟩
-theorem smul_eq_of_ne_zero (h : s ≠ 0) : s • p = smul_of_ne_zero s p h := by
-  rw [← eq_downwards_closure (smul_of_ne_zero s p h)]
-  simp [smul, smul_of_ne_zero]
-  rfl
 
-theorem mul_smul (r s : ℝ≥0) (p : N.DownwardsClosedMarking) : (r * s) • p = r • s • p := by
+theorem mul_smul (r s : PosReal) (p : N.DownwardsClosedMarking) : (r * s) • p = r • s • p := by
   ext M
   constructor
   · simp only [smul_def, smul, mem_downwards_closure, Set.mem_ofPred_eq, exists_exists_and_eq_and,
@@ -284,7 +294,7 @@ theorem mul_smul (r s : ℝ≥0) (p : N.DownwardsClosedMarking) : (r * s) • p 
     use s • Mp
     constructor
     · use Mp
-    · simp [← SemigroupAction.mul_smul, *]
+    · simp_all [SemigroupAction.mul_smul]
   · simp only [smul_def, smul, mem_downwards_closure, Set.mem_ofPred_eq, exists_exists_and_eq_and,
     forall_exists_index, and_imp]
     intro M' Mp Mp_mem_p M'_reach_sMp M_reach_rMp
@@ -292,10 +302,9 @@ theorem mul_smul (r s : ℝ≥0) (p : N.DownwardsClosedMarking) : (r * s) • p 
     rw [SemigroupAction.mul_smul]
     trans
     · assumption
-    · grind
-theorem one_smul : (1 : ℝ≥0) • p = p := by
-  simp [smul]
-theorem smul_zero : s • (0 : N.DownwardsClosedMarking) = 0 := by
+    · apply reachable_smul; assumption
+theorem one_smul : (1 : PosReal) • p = p := by simp [smul]
+theorem smul_zero (s : PosReal) : s • (0 : N.DownwardsClosedMarking) = 0 := by
   ext M
   constructor
   · simp only [zero_def, zero, smul_def, smul, mem_downwards_closure, Set.mem_singleton_iff,
@@ -304,16 +313,16 @@ theorem smul_zero : s • (0 : N.DownwardsClosedMarking) = 0 := by
     trans
     · assumption
     · rw [← _root_.smul_zero s]
-      grind
+      apply reachable_smul; assumption
   · simp only [zero_def, zero, mem_downwards_closure, Set.mem_singleton_iff, exists_eq_left,
     smul_def, smul, Set.mem_ofPred_eq, exists_exists_and_eq_and]
     intro M_reach_0
     use s⁻¹ • M
     constructor
     · rw [← _root_.smul_zero s⁻¹]
-      grind
-    · by_cases s = 0 <;> simp [*]
-theorem smul_add : s • (p + q) = s • p + s • q := by
+      apply reachable_smul; assumption
+    · simp
+theorem smul_add (s : PosReal) (p q : N.DownwardsClosedMarking) : s • (p + q) = s • p + s • q := by
   ext M
   simp only [add_def, add, smul_def, smul, mem_downwards_closure, Set.mem_ofPred_eq,
     exists_exists_and_exists_and_eq_and, exists_exists_and_eq_and]
@@ -340,57 +349,49 @@ theorem smul_add : s • (p + q) = s • p + s • q := by
         · apply reachable_add_right
           assumption
         · grind
-theorem zero_smul : (0 : ℝ≥0) • p = 0 := by
-  simp [smul, zero]
-  sorry
-theorem add_smul : (s + t) • p = s • p + t • p := by
-  by_cases hs : s = 0
-  · subst s
-    rw [_root_.zero_add, zero_smul, zero_add]
-  · by_cases ht : t = 0
-    · subst t
-      rw [_root_.add_zero, zero_smul, add_zero]
-    · have : s + t ≠ 0 := by simp [*]
-      rw [smul_eq_of_ne_zero (h := this), smul_eq_of_ne_zero (h := hs),
-      smul_eq_of_ne_zero (h := ht)]
-      simp [smul_of_ne_zero]
-      sorry
-  done
-  -- ext M
-  -- simp [add, smul]
-  -- constructor <;> simp only [forall_exists_index, and_imp]
-  -- · intro Mp Mp_mem_p M_reach_s_add_t_smul_Mp
-  --   use s • Mp
-  --   constructor
-  --   · use Mp
-  --   · use t • Mp
-  --     constructor
-  --     · use Mp
-  --     · rw [_root_.add_smul] at M_reach_s_add_t_smul_Mp
-  --       assumption
-  -- · intro sMp Mp Mp_mem_p sMp_reach_sMp tMp' Mp' Mp'_mem_p tMp'_reach_tMp' M_reach_sMp_add_tMp'
-  --   use Mp + Mp'
-  --   constructor
-  --   ·
-  --   · trans
-  --     · assumption
-  --     · rw [_root_.add_smul]
-
-instance : Module ℝ≥0 N.DownwardsClosedMarking where
+instance : DistribMulAction PosReal N.DownwardsClosedMarking where
   mul_smul := mul_smul
   one_smul := one_smul
   smul_zero := smul_zero
   smul_add := smul_add
-  add_smul := add_smul
-  zero_smul := zero_smul
 
-theorem smul_sSup_distrib (r : ℝ≥0) (s : Set N.DownwardsClosedMarking) :
-    r • sSup s = ⨆ y ∈ s, r • y := by
-  ext M
-  simp [smul]
-  grind
-instance : IsContQuantale N.DownwardsClosedMarking where
-  smul_sSup_distrib := smul_sSup_distrib
+@[simp, grind =]
+lemma add_smul (r s : PosReal) (p : RealMultiset P) : (r + s) • p = r • p + s • p := by
+  unfold HSMul.hSMul
+  simp only [instHSMul]
+  unfold SMul.smul
+  unfold instSMulPosRealRealMultiset
+  rw [← _root_.add_smul (r : ℝ≥0) (s : ℝ≥0)]
+  rfl
+instance : ContQuantale N.DownwardsClosedMarking where
+  smul_sSup_distrib r s := by
+    ext M
+    simp [smul]
+    grind
+  add_le_smul r s p := by
+    intro M
+    simp only [smul_def, smul, mem_downwards_closure, Set.mem_ofPred_eq, exists_exists_and_eq_and,
+      add_def, add, exists_exists_and_exists_and_eq_and, forall_exists_index, and_imp]
+    intro Mp Mp_mem_p M_reach_r_add_s_smul_Mp
+    use r • (r+s)⁻¹ • M
+    constructor
+    · use Mp
+      constructor
+      · assumption
+      · grind
+    · use s • (r+s)⁻¹ • M
+      constructor
+      · use Mp
+        constructor
+        · assumption
+        · grind
+      · simp [← add_smul]
 
 end DownwardsClosedMarking
+
+theorem denotation_soundness (AP : Type*) (Γ : List (LinearLogicCont.Formula AP))
+    (A : LinearLogicCont.Formula AP) (m : AP → P) :
+      Γ ⊢ A → Γ ⊨ A; (N.downSet ∘ (Finsupp.single · 1) ∘ m) :=
+  ContQuantale.denotation_soundness
+
 end ContPetriNet

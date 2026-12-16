@@ -1,6 +1,5 @@
 import Mathlib.Algebra.Order.Quantale
-import Mathlib.Algebra.Module.Defs
-import Mathlib.Basic.NNReal.Defs
+import Mathlib.Algebra.GroupWithZero.Action.Defs
 import LinearLogicPetriNets.Continuous.LinearLogic
 import LinearLogicPetriNets.DenotationNotation
 
@@ -9,21 +8,22 @@ Continuous linear logic is modeled by an analog of quantales, which we call cont
 Continuous quantales are quantales that are ℝ≥0 semimodules respecting the order.
 -/
 
-open NNReal
-
 /-- A continuous quantale is a quantale that is also a ℝ≥0-semimodule, where scalar multiplication
   distributes over supremum. -/
-class IsContQuantale (α : Type*) [AddCommMonoid α] [CompleteLattice α] [Module ℝ≥0 α]
+class ContQuantale (α : Type*) [AddCommMonoid α] [CompleteLattice α] [DistribMulAction PosReal α]
     [IsAddQuantale α] where
-  smul_sSup_distrib (r : ℝ≥0) (s : Set α) : r • sSup s = ⨆ y ∈ s, r • y
+  add_le_smul (r s : PosReal) (x : α) : (r + s) • x ≤ r • x + s • x
+  smul_sSup_distrib (r : PosReal) (s : Set α) : r • sSup s = ⨆ y ∈ s, r • y
 
-variable? {α : Type*} [IsContQuantale α] => {α : Type*} [AddCommMonoid α] [CompleteLattice α]
-  [Module ℝ≥0 α] [IsAddQuantale α] [IsContQuantale α]
+attribute [grind .] ContQuantale.add_le_smul
 
-namespace IsContQuantale
+variable? {α : Type*} [ContQuantale α] => {α : Type*} [AddCommMonoid α] [CompleteLattice α]
+  [DistribMulAction PosReal α] [IsAddQuantale α] [ContQuantale α]
+
+namespace ContQuantale
 
 @[gcongr]
-theorem smul_mono (r : ℝ≥0) : Monotone (fun (x : α) => r • x) := by
+theorem smul_mono (r : PosReal) : Monotone (fun (x : α) => r • x) := by
   intro x y h
   rw [← right_eq_sup] at *
   nth_rw 1 [h]
@@ -54,26 +54,26 @@ def linear_denotation (m : AP → α) : Formula AP → α
 instance : Denotation AP (Formula AP) α := ⟨linear_denotation⟩
 
 section
-omit [IsAddQuantale α] [IsContQuantale α]
-@[simp]
+omit [IsAddQuantale α] [ContQuantale α]
+@[simp, grind =]
 lemma denotation_atom (x : AP) : ⟦ Formula.atom x; m ⟧ = m x := rfl
-@[simp]
-lemma denotation_scale (r : ℝ≥0) (a : Formula AP) : ⟦ r • a; m ⟧ = r • ⟦ a; m ⟧ := rfl
-@[simp]
+@[simp, grind =]
+lemma denotation_scale (r : PosReal) (a : Formula AP) : ⟦ r • a; m ⟧ = r • ⟦ a; m ⟧ := rfl
+@[simp, grind =]
 lemma denotation_tensor (a b : Formula AP) : ⟦ a ⊗ b; m ⟧ = ⟦ a; m ⟧ + ⟦ b; m ⟧ := rfl
-@[simp]
+@[simp, grind =]
 lemma denotation_one : ⟦ (1 : Formula AP); m ⟧ = 0 := rfl
-@[simp]
+@[simp, grind =]
 lemma denotation_with (a b : Formula AP) : ⟦ a & b; m ⟧ = ⟦ a; m ⟧ ⊓ ⟦ b; m ⟧ := rfl
-@[simp]
+@[simp, grind =]
 lemma denotation_true : ⟦ (𝕋 : Formula AP); m ⟧ = ⊤ := rfl
-@[simp]
+@[simp, grind =]
 lemma denotation_plus (a b : Formula AP) : ⟦ a + b; m ⟧ = ⟦ a; m ⟧ ⊔ ⟦ b; m ⟧ := rfl
-@[simp]
+@[simp, grind =]
 lemma denotation_false : ⟦ (𝔽 : Formula AP); m ⟧ = ⊥ := rfl
 end
-omit [IsContQuantale α] in
-@[simp]
+omit [ContQuantale α] in
+@[simp, grind =]
 lemma denotation_implies (a b : Formula AP) x :
     x ≤ ⟦ a ⊸ b; m ⟧ ↔ x + ⟦ a; m ⟧ ≤ ⟦ b; m ⟧ := by
   constructor
@@ -87,43 +87,34 @@ lemma denotation_implies (a b : Formula AP) x :
 The denotation of a real-valued multiset of linear logic formulas is the sum of the denotations of
 each formula, each scaled by their multiplicity.
 -/
-def linear_denotation_realmultiset : RealMultiset (Formula AP) → α :=
-  Finsupp.sum (g := fun A r => r • ⟦ A; m ⟧)
-instance : Denotation AP (RealMultiset (Formula AP)) α := ⟨linear_denotation_realmultiset⟩
+def linear_denotation_list : List (Formula AP) → α :=
+  List.sum ∘ List.map (linear_denotation m)
+instance : Denotation AP (List (Formula AP)) α := ⟨linear_denotation_list⟩
 section
-omit [IsAddQuantale α] [IsContQuantale α]
-attribute [local simp] Denotation.denotation linear_denotation_realmultiset
-@[simp]
-lemma denotation_zero : ⟦ (0 : RealMultiset (Formula AP)); m ⟧ = 0 := by simp
-@[simp]
-lemma denotation_singleton (a : Formula AP) :
-    ⟦ ({a} : RealMultiset (Formula AP)); m ⟧ = ⟦ a; m ⟧ := by simp [Singleton.singleton]
-@[simp]
-lemma denotation_add (Γ Δ : RealMultiset (Formula AP)) :
-    ⟦ Γ + Δ; m ⟧ = ⟦ Γ; m ⟧ + ⟦ Δ; m ⟧ := by
-  simp only [Denotation.denotation, linear_denotation_realmultiset]
-  classical apply Finsupp.sum_add_index
-  · simp
-  · intros; apply Module.add_smul
-@[simp]
-lemma denotation_insert (a : Formula AP) (Γ : RealMultiset (Formula AP)) :
-    ⟦ Insert.insert a Γ; m ⟧ = ⟦ a; m ⟧ + ⟦ Γ; m ⟧ := by
-  simp only [Insert.insert, denotation_add, denotation_singleton]
-@[simp]
-lemma denotation_scale_multiset (r : ℝ≥0) (Γ : RealMultiset (Formula AP)) :
+omit [IsAddQuantale α] [ContQuantale α]
+attribute [local simp] Denotation.denotation linear_denotation_list
+@[simp, grind =]
+lemma denotation_empty : ⟦ ([] : List (Formula AP)); m ⟧ = 0 := by simp
+@[simp, grind =]
+lemma denotation_cons (A : Formula AP) (Γ : List (Formula AP)) :
+    ⟦ A :: Γ; m ⟧ = ⟦ A; m ⟧ + ⟦ Γ; m ⟧ := by
+  simp
+@[simp, grind =]
+lemma denotation_append (Γ Δ : List (Formula AP)) : ⟦ Γ ++ Δ; m ⟧ = ⟦ Γ; m ⟧ + ⟦ Δ; m ⟧ := by simp
+@[simp, grind =]
+lemma denotation_scale_list (r : PosReal) (Γ : List (Formula AP)) :
     ⟦ r • Γ; m ⟧ = r • ⟦ Γ; m ⟧ := by
-  simp only [Denotation.denotation, linear_denotation_realmultiset]
-  rw [Finsupp.smul_sum, Finsupp.sum_smul_index]
-  · simp [← smul_assoc]
-  · simp
+  have : ∀ (m : AP → α) r a, linear_denotation m (r • a) = r • linear_denotation m a :=
+    denotation_scale
+  induction Γ <;> simp_all
 end
 
 /-!
 Semantic entailment Γ ⊨ a, like for the discrete case, means that ⟦ Γ ⟧ ≤ ⟦ a ⟧.
 -/
-def entails (m : AP → α) (Γ : RealMultiset (Formula AP)) (a : Formula AP) : Prop :=
+def entails (m : AP → α) (Γ : List (Formula AP)) (a : Formula AP) : Prop :=
   ⟦ Γ; m ⟧ ≤ ⟦ a; m ⟧
-instance : Models (AP → α) (RealMultiset (Formula AP)) (Formula AP) := ⟨entails⟩
+instance : Models (AP → α) (List (Formula AP)) (Formula AP) := ⟨entails⟩
 
 /-!
 The denotation of continuous linear logic formulas as elements of continuous quantales is sound.
@@ -133,23 +124,28 @@ theorem denotation_soundness {Γ} {a : Formula AP} {m : AP → α} : Γ ⊢ a �
   intro h
   induction h with
   | id => simp
-  | cut _ _ h₁ h₂ ih₁ ih₂ => grw [← ih₂, denotation_add, ih₁]; simp
-  | entails_scale r r_ne_0 h ih => grw [denotation_scale, ← ih]; simp [r_ne_0]
-  | entails_scale_zero => simp_all
-  | scale_entails => simp_all
-  | entails_tensor h₁ h₂ ih₁ ih₂ => simp only [denotation_add, denotation_tensor]; grw [ih₁, ih₂]
-  | tensor_entails h ih => grw [← ih]; simp
+  | exchange => grind
+  | cut _ _ h₁ h₂ ih₁ ih₂ => grw [← ih₂, denotation_append, ih₁]; simp
+  | @entails_scale Γ _ r _ ih =>
+    apply smul_mono r at ih
+    simp only [denotation_scale_list, denotation_scale] at *
+    grw [← ih]
+    simp
+  | scale_one_entails => simp_all
+  | scale_split _ _ _ ih => grw [← ih]; simp; grind [add_assoc, add_le_add_left, add_comm]
+  | entails_tensor h₁ h₂ ih₁ ih₂ => simp only [denotation_append, denotation_tensor]; grw [ih₁, ih₂]
+  | tensor_entails h ih => grw [← ih]; simp [add_assoc]
   | entails_one => simp
   | one_entails => simp [*]
   | entails_with => simp [*]
   | with_entailsₗ _ ih =>
     grw [← ih]
-    simp only [denotation_add, denotation_singleton, denotation_with]
+    simp only [denotation_cons, denotation_with]
     apply add_left_mono
     simp
   | with_entailsᵣ _ ih =>
     grw [← ih]
-    simp only [denotation_add, denotation_singleton, denotation_with]
+    simp only [denotation_cons, denotation_with]
     apply add_left_mono
     simp
   | entails_true => simp
@@ -160,8 +156,8 @@ theorem denotation_soundness {Γ} {a : Formula AP} {m : AP → α} : Γ ⊢ a �
   | entails_implies _ ih => simp_all [add_comm]
   | @implies_entails _ _ a b _  _ _ ih₁ ih₂ =>
     grw [← ih₂]
-    simp only [denotation_add, denotation_singleton]
+    simp only [List.cons_append, denotation_cons, denotation_append]
     have := le_refl ⟦a ⊸ b; m⟧
     rw [denotation_implies] at this
-    grw [ih₁, ← this]
-end IsContQuantale
+    grw [ih₁, ← this, add_assoc]
+end ContQuantale
