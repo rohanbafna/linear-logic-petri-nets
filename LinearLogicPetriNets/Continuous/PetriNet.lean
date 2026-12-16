@@ -128,15 +128,20 @@ lemma mem_downwards_closure M H :
 
 def zero := downwardsClosure N {0}
 def add := downwardsClosure N {Mp + Mq | (Mp ∈ p.val) (Mq ∈ q.val)}
-@[simps]
 instance : AddZero N.DownwardsClosedMarking where
   zero := zero
   add := add
-theorem add_comm : p + q = q + p := by simp [add]; grind
+@[simp, grind =]
+lemma val_zero : (0 : N.DownwardsClosedMarking).val = {M | N.Reachable M 0} := by
+  simp [val, OfNat.ofNat, Zero.zero, zero, downwardsClosure]
+@[simp, grind =]
+lemma val_add : (p + q).val = {M | ∃ Mp ∈ p.val, ∃ Mq ∈ q.val, N.Reachable M (Mp + Mq)} := by
+  simp [(· + ·), Add.add, add, downwardsClosure]
+  rfl
+theorem add_comm : p + q = q + p := by ext; simp; grind
 theorem zero_add : 0 + p = p := by
   ext M
-  simp only [zero_def, zero, add_def, add, mem_downwards_closure, Set.mem_singleton_iff,
-    exists_eq_left, Set.mem_ofPred_eq, exists_exists_and_exists_and_eq_and]
+  simp only [val_add, val_zero, Set.mem_ofPred_eq]
   constructor
   · simp only [forall_exists_index, and_imp]
     intro M0 reach_zero Mp Mp_mem_p reach_Mp
@@ -157,8 +162,7 @@ theorem add_zero : p + 0 = p := by rw [add_comm, zero_add]
 instance : AddCommMonoid N.DownwardsClosedMarking where
   add_assoc p q r := by
     ext M'
-    simp only [add_def, add, mem_downwards_closure, Set.mem_ofPred_eq,
-      exists_exists_and_exists_and_eq_and]
+    simp only [val_add, Set.mem_ofPred_eq]
     constructor
     · intro ⟨M'', ⟨Mp, ⟨hMp, Mq, hMq, reach_pq⟩⟩, Mr, hMr, reach_r⟩
       use Mp, hMp, Mq + Mr
@@ -279,7 +283,7 @@ lemma mem_iSup x (f : N.DownwardsClosedMarking → N.DownwardsClosedMarking)
 theorem add_sSup_distrib (x : N.DownwardsClosedMarking) (s : Set N.DownwardsClosedMarking) :
     x + sSup s = ⨆ y ∈ s, x + y := by
   ext M
-  simp [add]
+  simp
   grind
 theorem sSup_add_distrib (s : Set N.DownwardsClosedMarking) (x : N.DownwardsClosedMarking) :
     sSup s + x = ⨆ y ∈ s, y + x := by grind [add_comm, add_sSup_distrib]
@@ -316,8 +320,7 @@ theorem mul_smul (r s : PosReal) (p : N.DownwardsClosedMarking) : (r * s) • p 
 theorem one_smul : (1 : PosReal) • p = p := by ext; simp
 theorem smul_zero (s : PosReal) : s • (0 : N.DownwardsClosedMarking) = 0 := by
   ext M
-  constructor <;> simp only [zero_def, zero, val_smul, mem_downwards_closure, Set.mem_singleton_iff,
-    exists_eq_left, Set.mem_ofPred_eq, forall_exists_index, and_imp]
+  constructor <;> simp only [val_smul, val_zero, Set.mem_ofPred_eq, forall_exists_index, and_imp]
   · intro M0 M0_reach_0 M_reach_sM0
     subst M
     rw [← inv_inv s]
@@ -331,8 +334,8 @@ theorem smul_zero (s : PosReal) : s • (0 : N.DownwardsClosedMarking) = 0 := by
     · simp
 theorem smul_add (s : PosReal) (p q : N.DownwardsClosedMarking) : s • (p + q) = s • p + s • q := by
   ext M
-  constructor <;> simp only [add_def, add, val_smul, mem_downwards_closure, Set.mem_ofPred_eq,
-    exists_exists_and_exists_and_eq_and, exists_exists_and_eq_and, forall_exists_index, and_imp]
+  constructor <;> simp only [val_smul, val_add, Set.mem_ofPred_eq, exists_exists_and_eq_and,
+    forall_exists_index, and_imp]
   · intro M' Mp Mp_mem_p Mq Mq_mem_q M'_reach_Mp_add_Mq M_reach_sM'
     subst M
     use Mp
@@ -370,8 +373,8 @@ instance : ContQuantale N.DownwardsClosedMarking where
     grind
   add_le_smul r s p := by
     intro M
-    simp only [val_smul, add_smul, Set.mem_ofPred_eq, add_def, add, exists_exists_and_eq_and,
-      mem_downwards_closure, exists_exists_and_exists_and_eq_and, forall_exists_index, and_imp]
+    simp only [val_smul, add_smul, Set.mem_ofPred_eq, val_add, exists_exists_and_eq_and,
+      forall_exists_index, and_imp]
     intro Mp Mp_mem_p M_reach_r_add_s_smul_Mp
     subst M
     use Mp, Mp_mem_p, Mp, Mp_mem_p
