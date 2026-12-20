@@ -31,11 +31,13 @@ theorem smul_mono (r : PosReal) : Monotone (fun (x : α) => r • x) := by
   have : x ⊔ y = sSup {x, y} := by simp
   rw [this, smul_sSup_distrib, iSup_insert, iSup_singleton]
 
-variable {AP : Type*}
+@[simp]
+theorem smul_sup_distrib (r : PosReal) (x y : α) : r • (x ⊔ y) = r • x ⊔ r • y := by
+  rw [← sSup_pair, smul_sSup_distrib, iSup_pair]
+
+variable {AP : Type*} (m : AP → α)
 
 open LinearLogicCont
-
-variable (m : AP → α)
 
 /-!
 The denotation of a continuous linear logic formula as elements of a continuous quantale, induced by
@@ -124,6 +126,8 @@ theorem denotation_soundness {Γ} {a : Formula AP} {m : AP → α} : Γ ⊢ a �
   intro h
   induction h with
   | id => simp
+  | scale_scale_entails_scale => grind [smul_smul]
+  | scale_distrib_plus => simp
   | exchange => grind
   | cut _ _ h₁ h₂ ih₁ ih₂ => grw [← ih₂, denotation_append, ih₁]; simp
   | @entails_scale Γ _ r _ ih =>
@@ -133,7 +137,8 @@ theorem denotation_soundness {Γ} {a : Formula AP} {m : AP → α} : Γ ⊢ a �
     simp
   | scale_one_entails => simp_all
   | scale_split _ _ _ ih => grw [← ih]; simp; grind [add_assoc, add_le_add_left, add_comm]
-  | entails_tensor h₁ h₂ ih₁ ih₂ => simp only [denotation_append, denotation_tensor]; grw [ih₁, ih₂]
+  | entails_tensor _ h₁ h₂ ih₁ ih₂ =>
+    simp only [denotation_append, denotation_tensor]; grw [ih₁, ih₂]
   | tensor_entails h ih => grw [← ih]; simp [add_assoc]
   | entails_one => simp
   | one_entails => simp [*]
@@ -160,4 +165,192 @@ theorem denotation_soundness {Γ} {a : Formula AP} {m : AP → α} : Γ ⊢ a �
     have := le_refl ⟦a ⊸ b; m⟧
     rw [denotation_implies] at this
     grw [ih₁, ← this, add_assoc]
+
+def CompleteQuantale (AP : Type*) := {I : Set (Formula AP) //
+  (∀ A, ∀ B ∈ I, Nonempty ([A] ⊢ B) → A ∈ I) ∧
+  ∀ X : List (Formula AP), (∀ A ∈ X, A ∈ I) → X.sum ∈ I}
+def CompleteQuantale.ofFormula (A : Formula AP) : CompleteQuantale AP :=
+  ⟨{B : Formula AP | Nonempty ([B] ⊢ A)}, by
+    constructor
+    · intro B C ⟨C_entails_A⟩ ⟨B_entails_C⟩
+      constructor
+      apply entails.cut [B] <;> assumption
+    · intro X X_subset_me
+      induction X
+      · constructor; constructor
+      · rw [List.sum_cons]
+        constructor
+        constructor <;> (apply Classical.choice; simp_all)⟩
+
+@[simp] theorem false_mem (p : CompleteQuantale AP) : 𝔽 ∈ p.1 := p.2.2 [] (by grind)
+@[simp] theorem plus_mem {p : CompleteQuantale AP} {A B : Formula AP}
+    (hA : A ∈ p.1) (hB : B ∈ p.1) :
+    A + B ∈ p.1 := by
+  apply p.2.1
+  · exact p.2.2 [A, B] (by grind)
+  · constructor
+    apply entails.plus_entails
+    · apply entails.entails_plusₗ; constructor
+    · apply entails.entails_plusᵣ; apply entails.entails_plusₗ; constructor
+
+instance (AP) : AddZero (CompleteQuantale AP) where
+  zero := .ofFormula 𝔽
+  add p q := ⟨{ A : Formula AP | ∃ B ∈ p.1, ∃ C ∈ q.1, Nonempty ([A] ⊢ B ⊗ C) },
+    by
+      constructor
+      · intro A B ⟨C, hC, D, hD, ⟨hB⟩⟩ ⟨A_entails_B⟩
+        use C, hC, D, hD
+        constructor
+        apply entails.cut [_] <;> assumption
+      · intro X hX
+        induction X with
+        | nil => use 𝔽, false_mem p, 𝔽, false_mem q; constructor; constructor
+        | cons A X ih =>
+          simp_all only [List.mem_cons, or_true, implies_true, Set.mem_ofPred_eq, forall_const,
+            forall_eq_or_imp, List.sum_cons]
+          rcases ih with ⟨BX, BX_mem_p, CX, CX_mem_q, ⟨ih⟩⟩
+          rcases hX with ⟨⟨BA, BA_mem_p, CA, CA_mem_q, ⟨hX⟩⟩, hA⟩
+          use BA + BX, plus_mem BA_mem_p BX_mem_p,  CA + CX, plus_mem CA_mem_q CX_mem_q
+          constructor; constructor
+          · apply entails.cut [_]
+            · assumption
+            · constructor; apply entails.entails_tensor [_] <;>
+                (apply entails.entails_plusₗ; apply entails.id)
+          · apply entails.cut [_]
+            · assumption
+            · constructor; apply entails.entails_tensor [_] <;>
+                (apply entails.entails_plusᵣ; apply entails.id)⟩
+
+instance (AP) : AddCommMagma (CompleteQuantale AP) where
+  add_comm p q := by
+    simp [(· + ·), Add.add]
+    sorry
+
+instance (AP) : AddCommMonoid (CompleteQuantale AP) :=
+  let zero_add := sorry
+  {
+    add_assoc := sorry
+    zero_add := zero_add
+    add_zero := by intros; rw [add_comm, zero_add]
+    nsmul := nsmulRec
+  }
+
+instance (AP) : CompleteLattice (CompleteQuantale AP) where
+  le p q := p.1 ≤ q.1
+  le_refl := sorry
+  le_trans := sorry
+  le_antisymm := sorry
+  sup := sorry
+  le_sup_left := sorry
+  le_sup_right := sorry
+  sup_le := sorry
+  inf := sorry
+  inf_le_left := sorry
+  inf_le_right := sorry
+  le_inf := sorry
+  sSup S := ⟨Set.sUnion (Subtype.val '' S), sorry⟩
+  isLUB_sSup := sorry
+  sInf := sorry
+  isGLB_sInf := sorry
+  top := sorry
+  le_top := sorry
+  bot := sorry
+  bot_le := sorry
+
+instance (AP) : DistribMulAction PosReal (CompleteQuantale AP) where
+  smul s p := ⟨{ A : Formula AP | ∃ B ∈ p.1, Nonempty ([A] ⊢ s • B) },
+    by
+      constructor
+      · intro A B ⟨C, C_mem_p, ⟨B_entails_sC⟩⟩ ⟨A_entails_B⟩
+        use C
+        constructor
+        · assumption
+        · constructor; apply entails.cut [_] <;> assumption
+      · intro X hX
+        induction X with
+        | nil => use 𝔽, false_mem p; constructor; apply entails.false_entails
+        | cons A X ih =>
+          simp_all only [List.mem_cons, or_true, implies_true, Set.mem_ofPred_eq, forall_const,
+            forall_eq_or_imp, List.sum_cons]
+          rcases ih with ⟨B, B_mem_p, ⟨X_sum_entails_sB⟩⟩
+          rcases hX with ⟨⟨C, C_mem_p, ⟨A_entails_sC⟩⟩, hX⟩
+          use B + C, plus_mem B_mem_p C_mem_p
+          constructor
+          apply entails.plus_entails
+          · apply entails.cut [_]
+            · assumption
+            · apply entails.cut [_]
+              · apply entails.entails_plusᵣ (s • B)
+                apply entails.id
+              · apply (scaleEquivDistribPlus _ _ _).2
+          · apply entails.cut [_]
+            · assumption
+            · apply entails.cut [_]
+              · apply entails.entails_plusₗ (s • C)
+                apply entails.id
+              · apply (scaleEquivDistribPlus _ _ _).2⟩
+  mul_smul := sorry
+  one_smul := sorry
+  smul_zero := sorry
+  smul_add := sorry
+
+instance (AP) : IsAddQuantale (CompleteQuantale AP) := sorry
+
+instance (AP) : ContQuantale (CompleteQuantale AP) where
+  add_le_smul r s p := by
+    intro M ⟨B, B_mem_p, ⟨M_entails_r_plus_s_B⟩⟩
+    use r • B
+    constructor
+    · use B, B_mem_p
+      constructor
+      apply entails.id
+    · use s • B
+      constructor
+      · use B, B_mem_p
+        constructor
+        apply entails.id
+      · constructor
+        apply entails.cut [_]
+        · assumption
+        · constructor
+          apply entails.exchange [] _ _
+          rw [List.nil_append]
+          apply entails.entails_tensor [_] <;> apply entails.id
+  smul_sSup_distrib r S := by
+    apply Subtype.ext
+    ext M
+    constructor
+    · intro ⟨B, ⟨p, p_mem_S, B_mem_p⟩, ⟨M_entails_B⟩⟩
+      rw [Set.mem_image Subtype.val S] at p_mem_S
+      rcases p_mem_S with ⟨p, p_mem_S, hp⟩
+      change CompleteQuantale AP at p
+      subst hp
+      use (r • p).val
+      constructor
+      · use r • p
+        constructor
+        · use p
+          have : Nonempty (p ∈ S) := ⟨p_mem_S⟩
+          simp
+        · rfl
+      · use B
+        constructor
+        · assumption
+        · constructor
+          assumption
+    · intro ⟨p', ⟨p, ⟨⟨q, rq_eq_p⟩, hp⟩⟩, M_mem_p⟩
+      subst hp p
+      rcases M_mem_p with ⟨p, ⟨t, ⟨q_mem_S, rq_eq_t⟩, p_eq_t⟩, M_mem_p⟩
+      subst_vars
+      rcases M_mem_p with ⟨A, A_mem_q, M_entails_rA⟩
+      use A
+      constructor
+      · use q.val
+        constructor
+        · use q; constructor
+          · assumption
+          · rfl
+        · assumption
+      · assumption
+
 end ContQuantale
