@@ -50,6 +50,7 @@ inductive entails {AP : Type*} : List (Formula AP) → Formula AP → Type _ whe
 | id A : [A] ⊢ A
 | scale_scale_entails_scale (r s : PosReal) A : [r • s • A] ⊢ (r * s) • A
 | scale_distrib_plus (r : PosReal) A B : [r • (A + B)] ⊢ r • A + r • B
+| scale_distrib_tensor (r : PosReal) A B : [r • (A ⊗ B)] ⊢ r • A ⊗ r • B
 | exchange {A B C} Γ Δ : Γ ++ A :: B :: Δ ⊢ C → Γ ++ B :: A :: Δ ⊢ C
 | cut {Δ B} Γ A : Γ ⊢ A → A :: Δ ⊢ B → Γ ++ Δ ⊢ B
 | entails_scale {Γ A} (r : PosReal) : r⁻¹ • Γ ⊢ A → Γ ⊢ r • A
@@ -98,5 +99,28 @@ noncomputable def scaleEquivDistribPlus : Equivalence (r • (A + B)) (r • A +
           · simpa using (entails.scale_one_entails (entails.id _))
         )⟩
 
+noncomputable def scaleEquivDistribTensor : Equivalence (r • (A ⊗ B)) (r • A ⊗ r • B) :=
+  ⟨entails.scale_distrib_tensor _ _ _,
+    by
+      apply entails.entails_scale
+      apply entails.cut [_]
+      · apply entails.scale_distrib_tensor
+      · apply entails.tensor_entails
+        apply entails.entails_tensor [_]
+        all_goals (
+          apply entails.cut [_]
+          · apply entails.scale_scale_entails_scale
+          · simpa using (entails.scale_one_entails (entails.id _))
+        )⟩
+
+inductive Formula.PlusFree : Formula AP → Prop where
+| atom a : (Formula.atom a).PlusFree
+| scale (r : PosReal) (A : Formula AP) : A.PlusFree → (r • A).PlusFree
+| tensor (A B : Formula AP) : A.PlusFree → B.PlusFree → (A ⊗ B).PlusFree
+| one : (1 : Formula AP).PlusFree
+| with (A B : Formula AP) : A.PlusFree → B.PlusFree → (A & B).PlusFree
+| true : (𝕋 : Formula AP).PlusFree
+| false : (𝔽 : Formula AP).PlusFree
+| implies (A B : Formula AP) : A.PlusFree → B.PlusFree → (A ⊸ B).PlusFree
 
 end LinearLogicCont

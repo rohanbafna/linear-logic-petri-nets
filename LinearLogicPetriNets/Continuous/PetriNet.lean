@@ -16,8 +16,12 @@ namespace PosReal
 @[coe] def coe (r : PosReal) : ℝ≥0 := ⟨r, by grind⟩
 instance : Coe PosReal ℝ≥0 where
   coe := coe
+@[simp, grind =] lemma coe_add {r s} : coe (r + s) = coe r + coe s := rfl
 @[simp, grind =] lemma coe_one : coe 1 = 1 := rfl
 @[simp, grind =] lemma coe_mul {r s} : coe (r * s) = coe r * coe s := rfl
+@[simp, grind =] lemma coe_inv {r} : coe (r⁻¹) = (coe r)⁻¹ := rfl
+
+@[simp, grind .] lemma coe_pos {r} : coe r ≠ 0 := by rw [← pos_iff_ne_zero]; exact r.2
 end PosReal
 
 abbrev RealMultiset (α : Type _) := α →₀ ℝ≥0
@@ -64,6 +68,16 @@ lemma reachable_add_right {M M'} M'' : N.Reachable M M' → N.Reachable (M + M''
 lemma reachable_add_left {M M'} M'' : N.Reachable M M' → N.Reachable (M'' + M) (M'' + M') := by
   repeat rw [add_comm M'']
   apply reachable_add_right
+@[grind ·]
+lemma reachable_add {M1 M2 M1' M2'} :
+    N.Reachable M1 M2 → N.Reachable M1' M2' → N.Reachable (M1 + M1') (M2 + M2') := by
+  intro h1 h2
+  trans
+  · apply reachable_add_left
+    assumption
+  · apply reachable_add_right
+    assumption
+
 lemma fires_smul {M M' t r} (s : ℝ≥0) :
     N.Fires M M' t r → N.Fires (s • M) (s • M') t (s * r) := by
   intro ⟨M₁, fires_pre, fires_post⟩
@@ -271,6 +285,8 @@ instance : CompleteLattice N.DownwardsClosedMarking where
   le_top := by grind [le, val]
   bot := ⟨∅, by grind⟩
   bot_le := by grind [le, val]
+@[simp] lemma val_sup (p q : N.DownwardsClosedMarking) : (p ⊔ q).val = p.val ∪ q.val := rfl
+@[simp] lemma val_inf (p q : N.DownwardsClosedMarking) : (p ⊓ q).val = p.val ∩ q.val := rfl
 @[simp]
 lemma mem_sSup x (s : Set N.DownwardsClosedMarking) : x ∈ (sSup s).val ↔ ∃ H ∈ s, x ∈ H.val := by
   simp [val, sSup]
@@ -381,9 +397,33 @@ instance : ContQuantale N.DownwardsClosedMarking where
 
 end DownwardsClosedMarking
 
+noncomputable abbrev ofFormula {AP : Type*} (m : AP → P) := N.downSet ∘ (Finsupp.single · 1) ∘ m
+
 theorem denotation_soundness (AP : Type*) (Γ : List (LinearLogicCont.Formula AP))
     (A : LinearLogicCont.Formula AP) (m : AP → P) :
-      Γ ⊢ A → Γ ⊨ A; (N.downSet ∘ (Finsupp.single · 1) ∘ m) :=
-  ContQuantale.denotation_soundness
+      Γ ⊢ A → Γ ⊨ A; N.ofFormula m :=
+ContQuantale.denotation_soundness
+
+theorem split_converse_fails : ∃ (AP : Type) (r s : PosReal) (A : LinearLogicCont.Formula AP),
+    IsEmpty ([r • A, s • A] ⊢ ((r + s) • A)) := by
+  use Bool, 1, 1, true + false
+  constructor
+  intro e
+  let N : ContPetriNet Bool Empty := ⟨Empty.elim, Empty.elim⟩
+  apply denotation_soundness (N := N) (m := id) at e
+  have : N.Reachable = Eq := by
+    ext M M'
+    constructor
+    · intro h; induction h
+      · rfl
+      · simp [ReachableInOne] at *
+    · intro h; subst M'; rfl
+  suffices
+    Finsupp.single true (1 : ℝ≥0) = Finsupp.single false 1 ∨
+      Finsupp.single false (1 : ℝ≥0) = Finsupp.single true 1
+    by
+      rcases this with e | e <;> apply congrArg (· true) at e <;> grind
+  simp_all [Models.models, ContQuantale.entails, LE.le, DownwardsClosedMarking.le, Set.ofPred_or,
+  Set.Subset]
 
 end ContPetriNet

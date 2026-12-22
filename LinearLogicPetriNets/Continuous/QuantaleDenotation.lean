@@ -128,6 +128,7 @@ theorem denotation_soundness {Γ} {a : Formula AP} {m : AP → α} : Γ ⊢ a �
   | id => simp
   | scale_scale_entails_scale => grind [smul_smul]
   | scale_distrib_plus => simp
+  | scale_distrib_tensor => simp
   | exchange => grind
   | cut _ _ h₁ h₂ ih₁ ih₂ => grw [← ih₂, denotation_append, ih₁]; simp
   | @entails_scale Γ _ r _ ih =>
@@ -352,5 +353,22 @@ instance (AP) : ContQuantale (CompleteQuantale AP) where
           · rfl
         · assumption
       · assumption
+
+theorem denotation_completeness.{u} (AP : Type u) Γ (A : Formula AP)
+    (h : ∀ (α : Type u) [AddCommMonoid α] [CompleteLattice α] [DistribMulAction PosReal α]
+      [IsAddQuantale α] [ContQuantale α] (m : AP → α), Γ ⊨ A; m) :
+    Nonempty (Γ ⊢ A) := by
+  specialize h (CompleteQuantale AP) (CompleteQuantale.ofFormula ∘ Formula.atom)
+  simp only [Models.models, entails, Denotation.denotation, linear_denotation_list] at h
+  have : linear_denotation (CompleteQuantale.ofFormula ∘ Formula.atom) =
+      CompleteQuantale.ofFormula (AP := AP) := by
+    ext A
+    apply Subtype.ext
+    simp [CompleteQuantale.ofFormula]
+    induction A <;> simp [linear_denotation, CompleteQuantale.ofFormula, *]
+    all_goals sorry
+  rw [this] at h
+  sorry
+
 
 end ContQuantale
